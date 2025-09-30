@@ -1,0 +1,55 @@
+body {
+    font-family: Arial, sans-serif;
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 20px;
+}
+.input-group {
+    margin-bottom: 15px;
+}
+label {
+    display: block;
+    margin-bottom: 5px;
+}
+input[type="text"] {
+    width: 100%;
+    padding: 8px;
+    box-sizing: border-box;
+}
+button {
+    padding: 10px 15px;
+    background-color: #007bff;
+    color: white;
+    border: none;
+    cursor: pointer;
+}
+button:hover {
+    background-color: #0056b3;
+}
+button:disabled {
+    background-color: #cccccc;
+    cursor: not-allowed;
+}
+#imageContainer, #detectionResults {
+    margin-top: 20px;
+}
+/* Обернем изображение и canvas в контейнер для позиционирования */
+#imageCanvasContainer {
+    position: relative;
+    display: inline-block; /* Чтобы контейнер был по размеру изображения */
+}
+#generatedImage {
+    max-width: 100%;
+    height: auto;
+    display: none; /* Скрыто до генерации */
+}
+#detectionResults pre {
+    background-color: #f4f4f4;
+    padding: 10px;
+    overflow-x: auto;
+    display: none; /* Скрыто до получения результатов */
+}
+.error {
+    color: red;
+    margin-top: 10px;
+}

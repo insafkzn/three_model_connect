@@ -68,22 +68,9 @@ async def generate_image_endpoint(request_body: dict):
         # HTTPException будет перехвачен FastAPI и отправлен клиенту
         raise
 
-
-
 async def query_detr_model(image_bytes: bytes, image_content_type: str):
     """Запрашивает модель DETR для детекции объектов на изображении."""
-    # Для DETR, Content-Type должен быть image/* при отправке байтов изображения
-    # Hugging Face API ожидает байты изображения в теле запроса, а не JSON
-    # Поэтому используем заголовок image/jpeg и отправляем байты напрямую
-    # Заголовок Content-Type будет переопределен httpx, если мы отправляем файл как multipart, но для raw body нужно указать image/*
-    # Проверим, нужно ли это изменить в зависимости от ожиданий API.
-    # В примере из запроса DETR в JS, заголовок Content-Type - image/jpeg, а body - строка (имя файла).
-    # Это может быть устаревшим. Современные API обычно ожидают multipart/form-data или просто raw bytes с правильным Content-Type.
-    # Попробуем отправить raw bytes с Content-Type image/jpeg.
-    # Однако, API Hugging Face может ожидать multipart/form-data. Проверим.
-    # В документации или примерах это часто multipart.
-    # Попробуем multipart, так как это стандарт для файлов.
-    # files = {'file': ('image.jpg', image_bytes, 'image/jpeg')}
+    
     image_base64 = base64.b64encode(image_bytes).decode('utf-8')
     payload = {"inputs": image_base64}
     headers = {
@@ -98,18 +85,12 @@ async def query_detr_model(image_bytes: bytes, image_content_type: str):
             headers=headers, # Убираем Content-Type из headers
             # files=files
             json=payload 
-            # Если API ожидает raw bytes, используйте:
-            # data=image_bytes,
-            # headers={**HEADERS, "Content-Type": "image/jpeg"} # Используйте Content-Type image/jpeg
         )
         if response.status_code != 200:
             print(f"Error from DETR API: {response.status_code}, {response.text}")
-            # Важно: не используем HTTPException здесь, если вы хотите передать детали от внешнего API
-            # Лучше поднять обычное исключение или обернуть ошибку
             raise HTTPException(status_code=response.status_code, detail=f"DETR API Error: {response.text}")
         
         return response.json()
-
 
 @app.post("/detect_objects")
 async def detect_objects_endpoint(image: UploadFile = File(...)):

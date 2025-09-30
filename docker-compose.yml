@@ -1,0 +1,18 @@
+version: '3'
+
+services:
+  api-nginx:
+    build: ./nginx/
+    container_name: "api-nginx"
+    ports:
+      - "80:80"
+      
+  api-models:
+    build: .
+    container_name: "api-models"
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+      
+
