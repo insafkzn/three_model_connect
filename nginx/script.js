@@ -9,6 +9,137 @@ const detectionResultsDiv = document.getElementById('detectionResults');
 const API_BASE_URL = 'http://localhost:8000'; // Измените, если сервер запущен на другом адресе
 
 
+const recordBtn = document.getElementById('recordBtn');
+const recordingStatus = document.getElementById('recordingStatus');
+let mediaRecorder;
+let audioChunks = [];
+let isRecording = false;
+
+// Функция для отправки аудио на сервер для транскрипции
+async function transcribeAudio(audioBlob) {
+    try {
+        const formData = new FormData();
+        // Используем webm, но переименовываем в flac - сервер может конвертировать при необходимости
+        formData.append('audio', audioBlob, 'recording.webm');
+
+        const response = await fetch(`${API_BASE_URL}/transcribe_audio`, {
+            method: 'POST',
+            body: formData
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`Transcription failed: ${response.status} ${response.statusText}. ${errorText}`);
+        }
+
+        const transcriptionData = await response.json();
+        
+        // Whisper API возвращает текст в поле 'text'
+        let transcribedText = '';
+        
+        if (transcriptionData.text) {
+            transcribedText = transcriptionData.text;
+        } else {
+            // Если структура ответа отличается, попробуем найти текст
+            console.log("Transcription response structure:", transcriptionData);
+            transcribedText = "Could not extract text from response";
+        }
+
+        // Вставляем транскрибированный текст в input
+        promptInput.value = transcribedText;
+        
+    } catch (error) {
+        console.error("Error during audio transcription:", error);
+        showError(`Transcription error: ${error.message}`);
+    }
+}
+
+// Функция для начала записи
+async function startRecording() {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ 
+            audio: {
+                channelCount: 1,
+                sampleRate: 16000, // Whisper работает лучше с 16kHz
+                sampleSize: 16,
+            } 
+        });
+        
+        // Проверяем поддерживаемые форматы
+        const options = { mimeType: 'audio/webm' };
+        
+        // Пробуем создать MediaRecorder с разными форматами
+        if (!MediaRecorder.isTypeSupported('audio/webm')) {
+            options.mimeType = 'audio/mp4';
+            if (!MediaRecorder.isTypeSupported('audio/mp4')) {
+                options.mimeType = 'audio/ogg';
+            }
+        }
+
+        mediaRecorder = new MediaRecorder(stream, options);
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = (event) => {
+            if (event.data.size > 0) {
+                audioChunks.push(event.data);
+            }
+        };
+
+        mediaRecorder.onstop = async () => {
+            const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
+            
+            // Показываем статус обработки
+            recordBtn.textContent = '🔄 Processing...';
+            recordBtn.disabled = true;
+            
+            await transcribeAudio(audioBlob);
+            
+            // Останавливаем все треки
+            stream.getTracks().forEach(track => track.stop());
+            
+            // Возвращаем кнопку в нормальное состояние
+            recordBtn.textContent = '🎤 Record';
+            recordBtn.disabled = false;
+        };
+
+        mediaRecorder.start();
+        isRecording = true;
+        recordBtn.textContent = '⏹ Stop';
+        recordingStatus.style.display = 'block';
+        
+    } catch (error) {
+        console.error("Error starting recording:", error);
+        showError("Could not access microphone. Please check permissions.");
+        enableRecordButton();
+    }
+}
+
+// Функция для остановки записи
+function stopRecording() {
+    if (mediaRecorder && isRecording) {
+        mediaRecorder.stop();
+        isRecording = false;
+        recordingStatus.style.display = 'none';
+    }
+}
+
+// Восстановление кнопки записи
+function enableRecordButton() {
+    recordBtn.textContent = '🎤 Record';
+    recordBtn.disabled = false;
+    isRecording = false;
+    recordingStatus.style.display = 'none';
+}
+
+// Обработчик клика по кнопке записи
+recordBtn.addEventListener('click', () => {
+    if (!isRecording) {
+        startRecording();
+    } else {
+        stopRecording();
+    }
+});
+
 // НОВАЯ ФУНКЦИЯ: Рисование bounding box на canvas
 // Принимает теперь массив обнаруженных объектов напрямую
 function drawBoundingBoxes(detectionObjectsArray) {

@@ -28,6 +28,7 @@ HEADERS = {
 }
 
 # URL-адреса для моделей Hugging Face Inference API
+WHISPER_MODEL_URL = "https://router.huggingface.co/hf-inference/models/openai/whisper-large-v3-turbo"
 SD_MODEL_URL = "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-xl-base-1.0"
 DETR_MODEL_URL = "https://router.huggingface.co/hf-inference/models/facebook/detr-resnet-50"
 
@@ -114,6 +115,47 @@ async def detect_objects_endpoint(image: UploadFile = File(...)):
         # Ловим другие возможные ошибки (например, ошибка сети)
         print(f"Unexpected error in detect_objects_endpoint: {e}")
         raise HTTPException(status_code=500, detail="Internal server error during object detection.")
+
+async def query_whisper_model(audio_bytes: bytes, content_type: str):
+    """Запрашивает модель Whisper для транскрипции аудио."""
+    headers = {
+        "Authorization": f"Bearer {HF_TOKEN}",
+        "Content-Type": "audio/flac"  # Whisper ожидает FLAC
+    }
+    
+    # Если пришел не FLAC, можно добавить конвертацию здесь
+    # Пока отправляем как есть - Whisper может принимать другие форматы
+    if content_type != "audio/flac":
+        print(f"Note: Received {content_type}, but sending as FLAC to Whisper")
+    
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.post(
+            WHISPER_MODEL_URL,
+            headers=headers,
+            data=audio_bytes
+        )
+        if response.status_code != 200:
+            print(f"Error from Whisper API: {response.status_code}, {response.text}")
+            raise HTTPException(status_code=response.status_code, detail="Error calling Whisper API")
+        return response.json()
+
+@app.post("/transcribe_audio")
+async def transcribe_audio_endpoint(audio: UploadFile = File(...)):
+    """Конечная точка для транскрипции аудио в текст."""
+    if not audio.content_type or not audio.content_type.startswith('audio/'):
+        raise HTTPException(status_code=400, detail="File must be an audio file")
+    
+    audio_bytes = await audio.read()
+    
+    try:
+        transcription_result = await query_whisper_model(audio_bytes, audio.content_type)
+        return transcription_result
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Unexpected error in transcribe_audio_endpoint: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error during audio transcription.")
+
 
 if __name__ == "__main__":
     import uvicorn
